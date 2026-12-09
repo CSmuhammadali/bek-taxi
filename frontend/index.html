@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <title>Bek Taxi</title>
+  <link rel="icon" type="image/svg+xml" href="img/logo.svg">
+  <link rel="icon" type="image/png" sizes="64x64" href="img/favicon-64.png">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <meta name="theme-color" content="#15803d">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <div id="map" aria-label="Xarita"></div>
+
+  <header id="topbar" hidden>
+    <div id="mode-badge" class="badge"></div>
+    <button id="profile-btn" class="chip" type="button">👤 Profil</button>
+  </header>
+
+  <section id="sheet" class="sheet" hidden aria-live="polite"></section>
+
+  <main id="screen" class="screen">
+    <div class="center-block">
+      <div class="spinner" aria-hidden="true"></div>
+      <p class="muted">Yuklanmoqda...</p>
+    </div>
+  </main>
+
+  <div id="modal" class="modal" hidden role="dialog" aria-modal="true"></div>
+  <div id="toast" class="toast" hidden role="status"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+          integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
