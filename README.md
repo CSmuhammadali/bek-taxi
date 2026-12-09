@@ -1,84 +1,88 @@
-# Telegram-First Taxi Platform
+# Bek Taxi — Telegram-First Taxi Platform
 
-Telegram bot + Telegram Mini App orqali ishlaydigan taksi chaqirish platformasi.
-Yo'lovchi 5 km atrofdagi bo'sh haydovchilarni xaritada ko'radi, taksi chaqiradi; tizim eng yaqin
-haydovchiga ketma-ket taklif yuboradi, birinchi qabul qilgan haydovchi buyurtmani oladi va ikkala tomon
-bir-birigacha bo'lgan jonli (to'g'ri chiziq bo'yicha) masofani ko'radi. To'lov va narx hisoblash yo'q —
-narx yo'lovchi va haydovchi o'rtasida kelishiladi.
+<p align="center"><img src="brand/bek-taxi-horizontal.png" alt="Bek Taxi" width="480"></p>
 
-Arxitektura, ma'lumotlar bazasi, GPS cheklovlari va **sizning tasdiqingizni kutayotgan qarorlar** —
+A taxi-hailing platform that runs entirely inside Telegram: a bot plus a Telegram Mini App.
+Passengers see free drivers within 5 km on a map and request a ride. The system offers the ride to the
+nearest drivers one at a time, and the first one to accept gets it. After that, both sides see the
+live straight-line distance between them. There are no payments and no fare calculation: the price is
+agreed between passenger and driver.
+
+Architecture, data model, GPS limitations and open design decisions are described in
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-## Texnologiyalar
+## Tech stack
 
-| Qatlam | Texnologiya |
+| Layer | Technology |
 |---|---|
 | Backend | Python 3.12, FastAPI, SQLAlchemy 2 (async), Alembic |
-| Ma'lumotlar bazasi | PostgreSQL 16 + PostGIS (geography, GiST indeks) |
-| Bot | aiogram 3 (polling yoki webhook) |
-| Mini App | HTML / CSS / JavaScript (build shart emas), Leaflet xarita |
-| Real vaqt | WebSocket (`/api/ws`) + REST zaxira |
+| Database | PostgreSQL 16 + PostGIS (geography, GiST index) |
+| Bot | aiogram 3 (polling or webhook) |
+| Mini App | Plain HTML / CSS / JavaScript (no build step), Leaflet maps |
+| Realtime | WebSocket (`/api/ws`) with REST fallback |
 
-## Tuzilma
+## Project layout
 
 ```
-backend/            FastAPI ilova, bot, migratsiyalar, testlar
-  app/api/          REST yo'llari
-  app/services/     biznes mantiq (matching, holatlar mashinasi, mavjudlik)
-  app/bot/          Telegram bot handlerlari
+backend/            FastAPI app, bot, migrations, tests
+  app/api/          REST routes
+  app/services/     business logic (matching, state machine, availability, admin stats)
+  app/bot/          Telegram bot handlers
   app/realtime/     WebSocket hub
-  app/workers/      fon "sweeper" (offline, muddati o'tgan takliflar)
-  alembic/          migratsiyalar
-  tests/            pytest testlari (haqiqiy PostGIS bilan)
+  app/workers/      background sweeper (offline drivers, expired offers)
+  alembic/          migrations
+  tests/            pytest suite (runs against real PostGIS)
 frontend/           Mini App (index.html, css, js)
-docker/             DB init skriptlari
-docs/               arxitektura hujjati
+deploy/             single-VPS production setup (Docker Compose + Caddy)
+brand/              logo and banner assets
+docker/             database init scripts
+docs/               architecture document
 ```
 
 ---
 
-## 1. Talablar
+## 1. Requirements
 
-- Docker Desktop (PostgreSQL+PostGIS uchun, ixtiyoriy ravishda ilovaning o'zi uchun ham)
-- [uv](https://docs.astral.sh/uv/) (Python paket menejeri) — backendni lokal ishlatish uchun
-- Telegram hisob va [@BotFather](https://t.me/BotFather)
-- Telefon sinovi uchun ochiq **HTTPS** manzil (Telegram Mini App faqat HTTPS bilan ochiladi)
+- Docker Desktop (for PostgreSQL + PostGIS, and optionally for the app itself)
+- [uv](https://docs.astral.sh/uv/) (Python package manager) to run the backend locally
+- A Telegram account and [@BotFather](https://t.me/BotFather)
+- A public **HTTPS** URL for testing on a phone (Telegram Mini Apps only open over HTTPS)
 
-## 2. Telegram botni yaratish
+## 2. Create the Telegram bot
 
-1. @BotFather → `/newbot` → nom va username bering → **token**ni oling.
-2. Token — maxfiy. Uni faqat `.env` fayliga yozing, hech qayerga commit qilmang.
-3. Mini App menyu tugmasini bot o'zi ishga tushganda o'rnatadi (`WEBAPP_URL` asosida).
-   Xohlasangiz @BotFather → `/mybots` → bot → *Bot Settings* → *Menu Button* orqali qo'lda ham qo'yish mumkin.
+1. @BotFather → `/newbot` → choose a name and username → copy the **token**.
+2. The token is a secret. Put it only in `.env` and never commit it.
+3. The bot sets the Mini App menu button itself on startup (from `WEBAPP_URL`). You can also set it
+   manually: @BotFather → `/mybots` → your bot → *Bot Settings* → *Menu Button*.
 
-## 3. Lokal ishga tushirish (dasturchi rejimi)
+## 3. Run locally (development)
 
 ```bash
 cp .env.example .env
 ```
 
-`.env` ichida kamida quyidagilarni to'ldiring:
+Fill in at least:
 
 ```
-JWT_SECRET=<uzun tasodifiy qator>
+JWT_SECRET=<long random string>
 BOT_TOKEN=<BotFather token>
-WEBAPP_URL=https://<sizning-tunnel-manzilingiz>/
+WEBAPP_URL=https://<your-tunnel-host>/
 BOT_MODE=polling
 ```
 
-`JWT_SECRET` yaratish:
+Generate `JWT_SECRET`:
 
 ```bash
 python3 -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
-Ma'lumotlar bazasini ishga tushiring (PostGIS, `localhost:55432`):
+Start the database (PostGIS on `localhost:55432`):
 
 ```bash
 docker compose up -d db
 ```
 
-Backend bog'liqliklari, migratsiyalar va server:
+Install dependencies, run migrations and start the server:
 
 ```bash
 cd backend && uv sync && uv run alembic upgrade head
@@ -88,38 +92,38 @@ cd backend && uv sync && uv run alembic upgrade head
 cd backend && uv run uvicorn app.main:create_app --factory --reload --port 8000
 ```
 
-Ilova `http://localhost:8000` da ochiladi (Mini App frontendi ham shu server orqali beriladi).
+The app is served at `http://localhost:8000` (the Mini App frontend is served by the same server).
 
-### HTTPS tunnel (telefonda sinash uchun)
+### HTTPS tunnel (testing on a phone)
 
-Telegram Mini App `https://` manzilni talab qiladi. Lokal server uchun tunnel ishlating, masalan:
+Telegram Mini Apps require an `https://` URL. Expose the local server with a tunnel, for example:
 
 ```bash
 cloudflared tunnel --url http://localhost:8000
 ```
 
-yoki `ngrok http 8000`. Berilgan `https://...` manzilni `.env` dagi `WEBAPP_URL` ga yozing va serverni
-qayta ishga tushiring. Keyin botga `/start` yuboring → **🚕 Taksi** tugmasi Mini Appni ochadi.
+or `ngrok http 8000`. Put the resulting `https://...` URL into `WEBAPP_URL` in `.env` and restart the
+server. Then send `/start` to the bot — the **🚕 Taxi** button opens the Mini App.
 
-### Telegram'siz brauzerda sinash
+### Testing in a browser without Telegram
 
-`.env` da `DEV_AUTH_ENABLED=true` va `BOT_MODE=disabled` qo'ysangiz, oddiy brauzerda
-`http://localhost:8000` ochilganda "Dev kirish" oynasi chiqadi — istalgan Telegram ID bilan kirasiz.
-Ikki xil brauzer oynasida (yoki inkognito) bittasi haydovchi, bittasi yo'lovchi bo'lib to'liq oqimni
-sinash mumkin. **Production'da bu rejim avtomatik taqiqlanadi.**
+Set `DEV_AUTH_ENABLED=true` and `BOT_MODE=disabled` in `.env`. Opening `http://localhost:8000` in a
+regular browser then shows a "Dev login" screen where you can sign in with any Telegram ID. Use two
+browser windows (or one incognito) — one as a driver, one as a passenger — to test the full flow.
+**This mode is automatically refused in production.**
 
-## 4. Docker bilan to'liq ishga tushirish
+## 4. Run everything with Docker
 
 ```bash
 docker compose up -d --build
 ```
 
-`app` konteyneri ishga tushganda migratsiyalarni avtomatik qo'llaydi (`alembic upgrade head`),
-keyin `:8000` portda xizmat qiladi. Haydovchi rasmlari `media` volume'ida saqlanadi.
+The `app` container applies migrations on startup (`alembic upgrade head`) and serves on port `8000`.
+Driver photos are stored in the `media` volume.
 
-## 5. Testlar
+## 5. Tests
 
-Testlar haqiqiy PostGIS bazasida (`taxi_test`, docker compose avtomatik yaratadi) ishlaydi:
+Tests run against a real PostGIS database (`taxi_test`, created automatically by docker compose):
 
 ```bash
 docker compose up -d db
@@ -129,87 +133,87 @@ docker compose up -d db
 cd backend && uv run pytest
 ```
 
-Qamrov: initData imzosini tekshirish, auth, profil va telefon, haydovchi ro'yxatdan o'tishi,
-online/offline/heartbeat, 5 km qidiruv, ketma-ket matching, bir vaqtdagi qabul (atomiklik),
-rad etish/timeout/qayta yuborish, holatlar mashinasi, ruxsatlar (boshqa birovning safariga kira olmaslik),
-bekor qilish, WebSocket.
+Coverage includes: initData signature validation, auth, profile and phone, driver registration,
+online/offline/heartbeat, 5 km search, sequential matching, concurrent accepts (atomicity),
+decline/timeout/re-offer, the ride state machine, authorization (no access to other people's rides),
+cancellation, WebSockets and admin commands.
 
-## 6. Production deploy
+## 6. Production deployment
 
-### Tayyor variant: bitta VPS (`deploy/` papkasi)
+### Ready-made option: a single VPS (`deploy/` folder)
 
-`deploy/` ichida bitta server uchun hammasi tayyor: PostGIS + ilova + Caddy (avtomatik HTTPS),
-firewall, kunlik zaxira (`/var/backups/bektaxi`, 14 kun). Domen sotib olmasdan
-`<ip-chiziqcha-bilan>.sslip.io` manzilidan foydalanish mumkin.
+`deploy/` contains everything for one server: PostGIS + app + Caddy (automatic HTTPS), firewall setup
+and daily backups (`/var/backups/bektaxi`, kept for 14 days). Without buying a domain you can use
+`<ip-with-dashes>.sslip.io`.
 
 ```bash
 sudo bash deploy/setup-server.sh
 ```
 
-`deploy/env.production.example` asosida `/opt/bektaxi/.env` yarating (chmod 600), so'ng:
+Create `/opt/bektaxi/.env` from `deploy/env.production.example` (chmod 600), then:
 
 ```bash
 sudo docker compose -f deploy/docker-compose.prod.yml --env-file .env up -d --build
 ```
 
-Oracle Cloud'da qo'shimcha: VCN Security List'da 80 va 443 TCP portlarini oching.
+On Oracle Cloud, also open TCP ports 80 and 443 in the VCN Security List.
 
-### Qo'lda sozlash
+### Manual setup
 
-1. HTTPS domen (masalan `https://taxi.example.uz/`) va reverse proxy (Caddy / Nginx) — WebSocket
-   (`/api/ws`) uchun `Upgrade` sarlavhalarini o'tkazishni yoqing.
+1. An HTTPS domain (e.g. `https://taxi.example.com/`) behind a reverse proxy (Caddy / Nginx) that
+   forwards `Upgrade` headers for WebSockets (`/api/ws`).
 2. `.env`:
    ```
    APP_ENV=production
    LOG_JSON=true
    BOT_MODE=webhook
-   WEBAPP_URL=https://taxi.example.uz/
-   WEBHOOK_BASE_URL=https://taxi.example.uz
-   WEBHOOK_SECRET=<tasodifiy qator>
+   WEBAPP_URL=https://taxi.example.com/
+   WEBHOOK_BASE_URL=https://taxi.example.com
+   WEBHOOK_SECRET=<random string>
    DEV_AUTH_ENABLED=false
-   DATABASE_URL=postgresql+asyncpg://<user>:<parol>@<host>:5432/<db>
-   MAP_TILE_URL=<kalitli xarita provayderi URL>
+   DATABASE_URL=postgresql+asyncpg://<user>:<password>@<host>:5432/<db>
+   MAP_TILE_URL=<tile provider URL with API key>
    ```
-   `APP_ENV=production` da ilova xavfsiz bo'lmagan sozlamalar bilan **ishga tushmaydi**
-   (bo'sh `JWT_SECRET`, `BOT_TOKEN` yo'q, `WEBAPP_URL` HTTPS emas, dev auth yoqilgan va h.k.).
-3. `docker compose up -d --build` (yoki image'ni o'z serveringizda ishga tushiring).
-   Webhook `/telegram/webhook` manziliga avtomatik o'rnatiladi.
-4. Bazaning muntazam zaxira nusxasini (backup) sozlang.
+   With `APP_ENV=production` the app **refuses to start** with unsafe settings (empty `JWT_SECRET`,
+   missing `BOT_TOKEN`, non-HTTPS `WEBAPP_URL`, dev auth enabled, etc.).
+3. `docker compose up -d --build` (or run the image on your own infrastructure).
+   The webhook is registered automatically at `/telegram/webhook`.
+4. Set up regular database backups.
 
-### Xarita tayllari
+### Map tiles
 
-Standart `tile.openstreetmap.org` faqat sinov uchun — OSM siyosati katta trafikni taqiqlaydi.
-Production uchun MapTiler / Stadia / Thunderforest kabi kalitli provayder yoki o'z tayl serveringizni
-`MAP_TILE_URL` va `MAP_TILE_ATTRIBUTION` orqali ulang.
+The default `tile.openstreetmap.org` is for testing only — the OSM tile usage policy forbids heavy
+traffic. In production, plug in a keyed provider such as MapTiler, Stadia or Thunderforest (or your own
+tile server) via `MAP_TILE_URL` and `MAP_TILE_ATTRIBUTION`.
 
-### Masshtablash
+### Scaling
 
-Hozirgi versiya **bitta** ilova jarayonida ishlashga mo'ljallangan: WebSocket ulanishlari va
-rate-limit xotirada saqlanadi. Bir nechta nusxaga (replica) o'tishda Redis pub/sub va Redis asosidagi
-rate-limit qo'shish kerak. Matching va qabul qilishning to'g'riligi esa PostgreSQL qulflari va unikal
-indekslar bilan ta'minlangan — bir nechta nusxada ham buzilmaydi.
+This version is designed to run as a **single** app process: WebSocket connections and rate limits
+live in memory. Running multiple replicas requires Redis pub/sub and a Redis-backed rate limiter.
+Correctness of matching and accepting is guaranteed by PostgreSQL locks and unique indexes, so it holds
+across replicas as well.
 
-## 7. Administrator buyruqlari
+## 7. Administration
 
-### Botdagi statistika (faqat admin uchun)
+### Bot statistics (admins only)
 
-`.env` da `ADMIN_TELEGRAM_IDS=<sizning telegram id>` (bir nechta bo'lsa vergul bilan). O'z ID'ingizni
-botga `/myid` yuborib bilasiz. Keyin botda:
+Set `ADMIN_TELEGRAM_IDS=<your telegram id>` in `.env` (comma-separated for several admins). Send
+`/myid` to the bot to find your ID. Then, in the bot:
 
-- `/stats` — foydalanuvchilar, haydovchilar, bugungi buyurtmalar
-- `/users` yoki `/users 50` — oxirgi ro'yxatdan o'tganlar
-- `/export` — barcha foydalanuvchilar CSV (Excel) fayl sifatida
+- `/stats` — users, drivers, today's rides
+- `/users` or `/users 50` — most recently registered users
+- `/export` — all users as a CSV (Excel-friendly) file
 
-Admin bo'lmaganlar bu buyruqlarga javob olmaydi.
+Non-admins get no reply to these commands.
 
-### Bazani ko'rish (faqat o'qish)
+### Read-only database access
 
-Production bazasi faqat serverning ichki manzilida (`127.0.0.1:5432`). Ko'rish uchun TablePlus yoki DBeaver'da
-**"over SSH"** ulanishdan foydalaning; `viewer` foydalanuvchisi faqat o'qiy oladi.
+In production the database listens only on the server's loopback (`127.0.0.1:5432`). Use TablePlus or
+DBeaver with an **"over SSH"** connection and a read-only role (e.g. `viewer`).
 
-### Haydovchini tasdiqlash
+### Driver approval
 
-Haydovchini tasdiqlash talab qilinsa (`DRIVER_REQUIRE_APPROVAL=true`):
+When driver approval is required (`DRIVER_REQUIRE_APPROVAL=true`):
 
 ```bash
 cd backend && uv run python -m app.cli approve-driver <telegram_id>
@@ -219,37 +223,37 @@ cd backend && uv run python -m app.cli approve-driver <telegram_id>
 cd backend && uv run python -m app.cli reject-driver <telegram_id>
 ```
 
-Docker ichida: `docker compose exec app python -m app.cli approve-driver <telegram_id>`.
+Inside Docker: `docker compose exec app python -m app.cli approve-driver <telegram_id>`.
 
-## 8. Haqiqiy telefonlarda sinov ro'yxati
+## 8. Real-device test checklist
 
-Avtomatik testlar va brauzer sinovi o'tgan, lekin GPS va Telegram WebView xatti-harakati faqat
-haqiqiy qurilmada to'liq tekshiriladi. Kamida bitta **Android** va bitta **iPhone** bilan:
+Automated and browser tests pass, but GPS and Telegram WebView behaviour can only be fully verified on
+real devices. Use at least one **Android** phone and one **iPhone**:
 
-- [ ] Bot `/start` → telefon raqamni ulashish → Mini App ochiladi
-- [ ] Joylashuv ruxsati so'raladi; rad etilsa tushunarli xabar chiqadi
-- [ ] Haydovchi ro'yxatdan o'tadi (mashina rasmi kameradan / galereyadan yuklanadi)
-- [ ] Haydovchi "Ishni boshlash" → ogohlantirish oynasi → liniyada; yo'lovchi uni yashil belgida ko'radi
-- [ ] Haydovchi Mini Appni yopsa / Telegram'ni fonga o'tkazsa — ~90 soniyada yo'lovchi xaritasidan yo'qoladi
-- [ ] Taksi chaqirish → haydovchiga ham Mini App ichida, ham bot xabari orqali taklif keladi
-- [ ] Taklif 30 soniyada javobsiz qolsa — keyingi haydovchiga o'tadi
-- [ ] Ikki haydovchi bir vaqtda qabul qilsa — faqat bittasi oladi
-- [ ] Qabul qilingach ikkala tomonda masofa haydovchi harakatlanganda yangilanadi
-- [ ] Yetib keldim → Safarni boshlash → Yakunlash; bekor qilish ikkala tomonda
-- [ ] Qo'ng'iroq qilish tugmasi telefon raqamini teradi
-- [ ] Ekran qulflanganda / internet uzilib qayta ulanganda holat to'g'ri tiklanadi
+- [ ] Bot `/start` → share phone number → Mini App opens
+- [ ] Location permission is requested; a clear message appears if it is denied
+- [ ] Driver registers (car photo from camera / gallery)
+- [ ] Driver taps "Start work" → warning dialog → online; passenger sees them as a green marker
+- [ ] If the driver closes the Mini App or backgrounds Telegram, they disappear from the passenger map within ~90 s
+- [ ] Requesting a ride → the driver gets the offer both in the Mini App and as a bot message
+- [ ] An offer unanswered for 30 s moves on to the next driver
+- [ ] Two drivers accepting at the same time → only one gets the ride
+- [ ] After acceptance, the distance updates on both sides as the driver moves
+- [ ] Arrived → Start trip → Complete; cancellation works on both sides
+- [ ] The call button dials the phone number
+- [ ] State is restored correctly after the screen locks or the connection drops and returns
 
-**Muhim cheklov:** Telegram Mini App fon rejimida GPS yubora olmaydi. Haydovchi ishlayotganda
-Mini App oynasi ochiq va faol turishi kerak — interfeys buni haydovchiga aniq aytadi. Batafsil:
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), 6-bo'lim.
+**Important limitation:** Telegram Mini Apps cannot send GPS in the background. While working, the
+driver must keep the Mini App open and active — the interface tells the driver this clearly. See
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), section 6.
 
-## 9. Xavfsizlik
+## 9. Security
 
-- Telegram `initData` imzosi (HMAC-SHA256, bot token asosida) va muddati serverda tekshiriladi;
-  keyin qisqa muddatli JWT beriladi.
-- Har bir so'rovda ruxsat tekshiriladi: yo'lovchi faqat o'z safarini, haydovchi faqat o'ziga
-  biriktirilgan safar/taklifni ko'radi. Haydovchi rasmi faqat egasi va unga biriktirilgan yo'lovchiga beriladi.
-- Yaqin haydovchilar ro'yxatida haqiqiy ID va aniq koordinatalar o'rniga shaxsiylashtirilgan
-  vaqtinchalik identifikator va yaxlitlangan nuqta beriladi.
-- Rate-limit (auth, yaqin haydovchilarni qidirish, buyurtma yaratish), fayl turi magic-bytes bo'yicha tekshiriladi.
-- Barcha maxfiy qiymatlar faqat muhit o'zgaruvchilarida; `.env` `.gitignore` da.
+- The Telegram `initData` signature (HMAC-SHA256 derived from the bot token) and its age are verified
+  on the server, which then issues a short-lived JWT.
+- Every request is authorized: a passenger sees only their own rides, a driver sees only rides and
+  offers assigned to them. A driver's photo is served only to its owner and to the assigned passenger.
+- The nearby-drivers list exposes per-viewer temporary identifiers and rounded coordinates instead of
+  real IDs and exact positions.
+- Rate limiting (auth, nearby-driver search, ride creation); uploaded file types are checked by magic bytes.
+- All secrets live only in environment variables; `.env` is in `.gitignore`.
